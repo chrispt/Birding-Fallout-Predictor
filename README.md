@@ -2,7 +2,7 @@
 
 Predict prime conditions for birding fallouts anywhere in the Lower 48 US States.
 
-**Live Demo**: [Deployed on Vercel](https://your-app.vercel.app)
+**Live Demo**: [Deployed on Vercel](https://birding-fallout-predictor.vercel.app)
 
 ## What is a Fallout?
 

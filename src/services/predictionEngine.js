@@ -1,5 +1,6 @@
 // Client-side prediction engine
 import { getMigrationSeason, isInPeakMigration, SEASONAL_MULTIPLIERS } from '../constants/migrationSeasons'
+import { parseLocalDate } from '../utils/formatting'
 
 const CORRIDORS = {
   gulf_coast: { lat_min: 25, lat_max: 31, lon_min: -98, lon_max: -80 },
@@ -35,6 +36,12 @@ function calcFrontScore(w, season) {
   if (w.is_frontal_passage) {
     score += 10
     desc.push('Frontal passage')
+  }
+
+  // Behind a cold front: pressure recovering with northerly wind
+  if (w.is_post_frontal) {
+    score += 18
+    desc.push('Cold front passed')
   }
 
   const pd3 = w.pressure_delta_3h
@@ -123,6 +130,19 @@ function calcVisibilityScore(w) {
   return { score: Math.min(score, 10), description: 'Visibility' }
 }
 
+// Weather factors for a single hour
+function scoreHour(w, season, coastal) {
+  const factors = {
+    front: calcFrontScore(w, season),
+    wind: calcWindScore(w, season),
+    precipitation: calcPrecipScore(w, coastal),
+    pressure: calcPressureScore(w),
+    visibility: calcVisibilityScore(w)
+  }
+  const rawScore = Object.values(factors).reduce((sum, f) => sum + f.score, 0)
+  return { hour: w, factors, rawScore }
+}
+
 function getLabel(score) {
   if (score <= 20) return 'Low'
   if (score <= 40) return 'Moderate'
@@ -131,10 +151,12 @@ function getLabel(score) {
   return 'Exceptional'
 }
 
-export function generatePredictions(forecasts, lat, lon) {
+export function generatePredictions(forecasts, lat, lon, now = new Date()) {
   const corridor = getCorridor(lat, lon)
   const coastal = isCoastal(lat, lon)
-  const now = new Date()
+  // Today's date at the site, which may differ from the viewer's
+  const utcOffsetSeconds = forecasts[0]?.utc_offset_seconds || 0
+  const siteToday = new Date(now.getTime() + utcOffsetSeconds * 1000).toISOString().substring(0, 10)
 
   // Group by date
   const daily = {}
@@ -146,25 +168,15 @@ export function generatePredictions(forecasts, lat, lon) {
 
   const results = []
   for (const [dateStr, dayForecasts] of Object.entries(daily).sort()) {
-    const forecastDate = new Date(dateStr)
+    const forecastDate = parseLocalDate(dateStr)
     const { season, type: migrationType } = getSeason(forecastDate)
     const migrationInfo = getMigrationSeason(forecastDate)
     const isPeakMigration = isInPeakMigration(forecastDate)
 
-    // Find the forecast with most significant weather
-    const best = dayForecasts.reduce((a, b) => {
-      const scoreA = Math.abs(a.pressure_delta_3h || 0) + (a.precipitation_probability || 0) / 10
-      const scoreB = Math.abs(b.pressure_delta_3h || 0) + (b.precipitation_probability || 0) / 10
-      return scoreB > scoreA ? b : a
-    })
-
-    const front = calcFrontScore(best, season)
-    const wind = calcWindScore(best, season)
-    const precip = calcPrecipScore(best, coastal)
-    const pressure = calcPressureScore(best)
-    const visibility = calcVisibilityScore(best)
-
-    const rawScore = front.score + wind.score + precip.score + pressure.score + visibility.score
+    // The day takes the score of its highest scoring hour
+    const { hour: best, factors, rawScore } = dayForecasts
+      .map(w => scoreHour(w, season, coastal))
+      .reduce((a, b) => (b.rawScore > a.rawScore ? b : a))
 
     // Apply corridor multiplier
     let corridorMultiplier = 1.0
@@ -179,8 +191,7 @@ export function generatePredictions(forecasts, lat, lon) {
 
     const finalScore = Math.min(Math.round(rawScore * corridorMultiplier * seasonalMultiplier * peakBonus), 100)
 
-    const forecastTime = new Date(best.forecast_time)
-    const hoursAhead = (forecastTime - now) / (1000 * 60 * 60)
+    const hoursAhead = (best.time_ms - now) / (1000 * 60 * 60)
     const confidence = hoursAhead <= 24 ? 'high' : hoursAhead <= 72 ? 'medium' : 'low'
 
     const label = getLabel(finalScore)
@@ -199,6 +210,7 @@ export function generatePredictions(forecasts, lat, lon) {
 
     results.push({
       prediction_date: dateStr,
+      is_today: dateStr === siteToday,
       overall_score: finalScore,
       score_label: label,
       confidence,
@@ -207,13 +219,7 @@ export function generatePredictions(forecasts, lat, lon) {
       is_active_migration: migrationInfo.isActiveMigration,
       is_peak_migration: isPeakMigration,
       migration_label: migrationInfo.label,
-      factors: {
-        front,
-        wind,
-        precipitation: precip,
-        pressure,
-        visibility
-      },
+      factors,
       summary
     })
   }

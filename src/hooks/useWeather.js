@@ -1,25 +1,32 @@
-import { useState, useEffect, useCallback } from 'react'
-import { fetchWeatherForecast } from '../services/weatherApi'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { fetchWeatherForecast, findNearestHour } from '../services/weatherApi'
 
 export function useWeather(lat, lon, days = 7) {
   const [forecasts, setForecasts] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const requestIdRef = useRef(0)
 
   const fetchWeather = useCallback(async () => {
-    if (lat === null || lon === null) return
+    const requestId = ++requestIdRef.current
+    if (lat == null || lon == null) {
+      setLoading(false)
+      return
+    }
 
     setLoading(true)
     setError(null)
 
     try {
       const data = await fetchWeatherForecast(lat, lon, days)
+      if (requestId !== requestIdRef.current) return
       setForecasts(data)
     } catch (err) {
+      if (requestId !== requestIdRef.current) return
       setError(err.message || 'Failed to fetch weather data')
       setForecasts([])
     } finally {
-      setLoading(false)
+      if (requestId === requestIdRef.current) setLoading(false)
     }
   }, [lat, lon, days])
 
@@ -36,21 +43,25 @@ export function useCurrentWeather(lat, lon) {
   const [error, setError] = useState(null)
 
   useEffect(() => {
-    if (lat === null || lon === null) return
+    if (lat == null || lon == null) {
+      setLoading(false)
+      return
+    }
+    let ignore = false
 
     async function fetch() {
       setLoading(true)
       try {
         const data = await fetchWeatherForecast(lat, lon, 1)
-        // Get the current hour's weather (first entry)
-        setWeather(data[0] || null)
+        if (!ignore) setWeather(findNearestHour(data))
       } catch (err) {
-        setError(err.message || 'Failed to fetch current weather')
+        if (!ignore) setError(err.message || 'Failed to fetch current weather')
       } finally {
-        setLoading(false)
+        if (!ignore) setLoading(false)
       }
     }
     fetch()
+    return () => { ignore = true }
   }, [lat, lon])
 
   return { weather, loading, error }

@@ -1,4 +1,4 @@
-import { formatTemp, formatWind, formatPressure } from '../../utils/formatting'
+import { formatTemp, formatWind, formatPressure, getPressureTrend, getWeatherDescription } from '../../utils/formatting'
 
 function WeatherPanel({ weather, loading }) {
   if (loading) {
@@ -50,8 +50,8 @@ function WeatherPanel({ weather, loading }) {
           <p className="text-lg font-semibold text-gray-800">
             {formatPressure(weather.pressure_msl)}
           </p>
-          <p className="text-sm text-gray-500 capitalize">
-            {weather.pressure_trend?.replace('_', ' ') || 'Steady'}
+          <p className="text-sm text-gray-500">
+            {getPressureTrend(weather.pressure_delta_3h)}
           </p>
         </div>
 
@@ -61,7 +61,7 @@ function WeatherPanel({ weather, loading }) {
             {weather.precipitation_probability || 0}% chance
           </p>
           <p className="text-sm text-gray-500">
-            {weather.weather_description || 'Clear'}
+            {getWeatherDescription(weather.weather_code)}
           </p>
         </div>
 
@@ -80,10 +80,10 @@ function WeatherPanel({ weather, loading }) {
         </div>
       </div>
 
-      {weather.is_frontal_passage && (
+      {(weather.is_frontal_passage || weather.is_post_frontal) && (
         <div className="mt-4 p-2 bg-orange-100 border border-orange-300 rounded">
           <p className="text-sm text-orange-800 font-medium">
-            ⚠️ {weather.front_type?.charAt(0).toUpperCase() + weather.front_type?.slice(1)} front passage detected
+            ⚠️ {weather.is_post_frontal ? 'Cold front passage detected' : 'Rapid pressure fall: a front may be approaching'}
           </p>
         </div>
       )}

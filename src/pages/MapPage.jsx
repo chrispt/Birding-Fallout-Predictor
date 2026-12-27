@@ -20,8 +20,8 @@ function MapPage() {
     setSelectedLocation({ lat, lon })
   }
 
-  // Get today's prediction for quick display
-  const todayPrediction = predictions[0] || null
+  // First forecast day, normally today at the selected site
+  const firstPrediction = predictions[0] || null
 
   return (
     <div className="h-[calc(100vh-64px)] flex">
@@ -76,11 +76,13 @@ function MapPage() {
               <WeatherPanel weather={weather} loading={weatherLoading} />
             )}
 
-            {/* Today's prediction highlight */}
-            {todayPrediction && (
+            {/* First day highlight */}
+            {firstPrediction && (
               <div>
-                <h3 className="text-lg font-semibold text-gray-800 mb-2">Today's Prediction</h3>
-                <PredictionCard prediction={todayPrediction} expanded />
+                <h3 className="text-lg font-semibold text-gray-800 mb-2">
+                  {firstPrediction.is_today ? "Today's Prediction" : 'Next Forecast Day'}
+                </h3>
+                <PredictionCard prediction={firstPrediction} expanded />
               </div>
             )}
 

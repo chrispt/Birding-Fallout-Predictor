@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { FALLOUT_HOTSPOTS, getHotspotsByRegion, getHotspotsByState, getRegions, getStates } from '../services/hotspots'
 import { fetchNearbyHotspots, fetchRegionHotspots, isEbirdConfigured, US_STATES } from '../services/ebirdApi'
 import { getCustomLocations, addCustomLocation, deleteCustomLocation } from '../services/customLocations'
@@ -11,6 +11,8 @@ export function useHotspots(options = {}) {
   const [ebirdHotspots, setEbirdHotspots] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  // Identifies the latest eBird search so older responses are ignored
+  const searchIdRef = useRef(0)
 
   // Load static and custom hotspots
   useEffect(() => {
@@ -71,18 +73,19 @@ export function useHotspots(options = {}) {
       return []
     }
 
+    const searchId = ++searchIdRef.current
     setLoading(true)
     setError(null)
 
     try {
       const results = await fetchNearbyHotspots(lat, lon, distKm)
-      setEbirdHotspots(results)
+      if (searchId === searchIdRef.current) setEbirdHotspots(results)
       return results
     } catch (err) {
-      setError(err.message)
+      if (searchId === searchIdRef.current) setError(err.message)
       return []
     } finally {
-      setLoading(false)
+      if (searchId === searchIdRef.current) setLoading(false)
     }
   }, [])
 
@@ -93,23 +96,27 @@ export function useHotspots(options = {}) {
       return []
     }
 
+    const searchId = ++searchIdRef.current
     setLoading(true)
     setError(null)
 
     try {
       const results = await fetchRegionHotspots(regionCode)
-      setEbirdHotspots(results)
+      if (searchId === searchIdRef.current) setEbirdHotspots(results)
       return results
     } catch (err) {
-      setError(err.message)
+      if (searchId === searchIdRef.current) setError(err.message)
       return []
     } finally {
-      setLoading(false)
+      if (searchId === searchIdRef.current) setLoading(false)
     }
   }, [])
 
   // Clear eBird results
   const clearEbirdResults = useCallback(() => {
+    searchIdRef.current++
+    setLoading(false)
+    setError(null)
     setEbirdHotspots([])
   }, [])
 

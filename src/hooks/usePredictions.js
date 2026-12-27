@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { fetchWeatherForecast } from '../services/weatherApi'
 import { generatePredictions } from '../services/predictionEngine'
 import { FALLOUT_HOTSPOTS } from '../services/hotspots'
+import { fetchInBatches } from '../utils/fetchInBatches'
 
 const SLOW_LOADING_THRESHOLD_MS = 10000 // 10 seconds
 
@@ -11,15 +12,18 @@ export function usePredictions(lat, lon, days = 7) {
   const [loadingSlow, setLoadingSlow] = useState(false)
   const [error, setError] = useState(null)
   const slowTimerRef = useRef(null)
+  const requestIdRef = useRef(0)
 
   const fetchPredictions = useCallback(async () => {
+    const requestId = ++requestIdRef.current
+    if (slowTimerRef.current) clearTimeout(slowTimerRef.current)
+
     // Clear state when no location selected
     if (lat == null || lon == null) {
       setPredictions([])
       setError(null)
       setLoading(false)
       setLoadingSlow(false)
-      if (slowTimerRef.current) clearTimeout(slowTimerRef.current)
       return
     }
 
@@ -35,14 +39,18 @@ export function usePredictions(lat, lon, days = 7) {
     try {
       const forecasts = await fetchWeatherForecast(lat, lon, days)
       const predictions = generatePredictions(forecasts, lat, lon)
+      if (requestId !== requestIdRef.current) return
       setPredictions(predictions)
     } catch (err) {
+      if (requestId !== requestIdRef.current) return
       setError(err.message || 'Failed to fetch predictions')
       setPredictions([])
     } finally {
-      setLoading(false)
-      setLoadingSlow(false)
-      if (slowTimerRef.current) clearTimeout(slowTimerRef.current)
+      if (requestId === requestIdRef.current) {
+        setLoading(false)
+        setLoadingSlow(false)
+        if (slowTimerRef.current) clearTimeout(slowTimerRef.current)
+      }
     }
   }, [lat, lon, days])
 
@@ -59,21 +67,6 @@ export function usePredictions(lat, lon, days = 7) {
 // Maximum number of hotspots to fetch to reduce API calls
 // Prioritizes Gulf Coast locations during migration season
 const MAX_HOTSPOTS_TO_FETCH = 15
-const BATCH_SIZE = 5
-const BATCH_DELAY_MS = 200
-
-async function fetchInBatches(tasks, batchSize = BATCH_SIZE, delayMs = BATCH_DELAY_MS) {
-  const results = []
-  for (let i = 0; i < tasks.length; i += batchSize) {
-    const batch = tasks.slice(i, i + batchSize)
-    const settled = await Promise.allSettled(batch.map(fn => fn()))
-    results.push(...settled)
-    if (i + batchSize < tasks.length) {
-      await new Promise(r => setTimeout(r, delayMs))
-    }
-  }
-  return results
-}
 
 export function useTopPredictions(date, limit = 10) {
   const [predictions, setPredictions] = useState([])
@@ -81,6 +74,8 @@ export function useTopPredictions(date, limit = 10) {
   const [error, setError] = useState(null)
 
   useEffect(() => {
+    let ignore = false
+
     async function fetchAll() {
       setLoading(true)
       setError(null)
@@ -91,7 +86,8 @@ export function useTopPredictions(date, limit = 10) {
         const tasks = hotspotsToFetch.map((hotspot) => async () => {
           const forecasts = await fetchWeatherForecast(hotspot.lat, hotspot.lon, 7)
           const preds = generatePredictions(forecasts, hotspot.lat, hotspot.lon)
-          const pred = preds.find(p => p.prediction_date === date) || preds[0]
+          const pred = preds.find(p => p.prediction_date === date)
+          if (!pred) return null // no forecast for that date at this site
           return {
             ...pred,
             hotspot_name: hotspot.name,
@@ -127,19 +123,22 @@ export function useTopPredictions(date, limit = 10) {
         }
 
         const sorted = fulfilled
+          .filter(Boolean)
           .sort((a, b) => b.overall_score - a.overall_score)
           .slice(0, limit)
 
-        setPredictions(sorted)
+        if (!ignore) setPredictions(sorted)
       } catch (err) {
+        if (ignore) return
         setError(err.message || 'Failed to fetch top predictions')
         setPredictions([])
       } finally {
-        setLoading(false)
+        if (!ignore) setLoading(false)
       }
     }
 
     fetchAll()
+    return () => { ignore = true }
   }, [date, limit])
 
   return { predictions, loading, error }

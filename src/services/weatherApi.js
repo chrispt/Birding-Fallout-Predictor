@@ -62,7 +62,7 @@ export async function fetchWeatherForecast(lat, lon, days = 7) {
     longitude: lon,
     hourly: HOURLY_VARIABLES.join(','),
     forecast_days: Math.min(days, 16),
-    timezone: 'UTC'
+    timezone: 'auto' // hourly times are local to the site
   })
 
   const controller = new AbortController()
@@ -77,7 +77,7 @@ export async function fetchWeatherForecast(lat, lon, days = 7) {
     if (!response.ok) throw new Error('Failed to fetch weather data')
 
     const data = await response.json()
-    const result = parseAndAddDeltas(data)
+    const result = parseWeatherResponse(data)
     setCachedData(cacheKey, result)
     return result
   } catch (error) {
@@ -89,12 +89,52 @@ export async function fetchWeatherForecast(lat, lon, days = 7) {
   }
 }
 
-function parseAndAddDeltas(data) {
+const FRONT_WINDOW_HOURS = 6
+const FRONT_PRESSURE_CHANGE_HPA = 2
+
+function isNortherly(direction) {
+  return direction >= 315 || direction <= 45
+}
+
+// Cold front passage: within the last 6 hours pressure bottomed out, having fallen
+// at least 2 hPa into that minimum and risen at least 2 hPa since, while the wind
+// swung from some other direction to northerly. Thresholds sit above the normal
+// daily pressure tide. Cooling is only used as a veto (warmer than the same hour
+// yesterday), because hour-to-hour temperature mostly follows the time of day.
+function isPostFrontal(results, i) {
+  const w = results[i]
+  if (!w.pressure_msl || w.wind_direction_10m === null || !isNortherly(w.wind_direction_10m)) return false
+  if (w.temperature_delta_24h > 0) return false
+
+  let low = i
+  for (let j = Math.max(0, i - FRONT_WINDOW_HOURS); j < i; j++) {
+    if (results[j].pressure_msl && results[j].pressure_msl < results[low].pressure_msl) low = j
+  }
+  const lowPressure = results[low].pressure_msl
+  if (w.pressure_msl - lowPressure < FRONT_PRESSURE_CHANGE_HPA) return false
+
+  const before = results.slice(Math.max(0, low - FRONT_WINDOW_HOURS), low + 1)
+  return before.some(b => b.pressure_msl - lowPressure >= FRONT_PRESSURE_CHANGE_HPA) &&
+    before.some(b => b.wind_direction_10m !== null && !isNortherly(b.wind_direction_10m))
+}
+
+// The hourly entry closest to the given instant
+export function findNearestHour(forecasts, now = Date.now()) {
+  return forecasts.reduce(
+    (nearest, f) => (!nearest || Math.abs(f.time_ms - now) < Math.abs(nearest.time_ms - now) ? f : nearest),
+    null
+  )
+}
+
+export function parseWeatherResponse(data) {
   const hourly = data.hourly || {}
   const times = hourly.time || []
+  const utcOffsetSeconds = data.utc_offset_seconds || 0
 
   const results = times.map((time, i) => ({
-    forecast_time: time,
+    forecast_time: time, // site-local, no zone suffix
+    time_ms: Date.parse(`${time}Z`) - utcOffsetSeconds * 1000, // absolute instant
+    utc_offset_seconds: utcOffsetSeconds,
     temperature_2m: hourly.temperature_2m?.[i] ?? null,
     apparent_temperature: hourly.apparent_temperature?.[i] ?? null,
     wind_speed_10m: hourly.wind_speed_10m?.[i] ?? null,
@@ -121,6 +161,7 @@ function parseAndAddDeltas(data) {
       ? Math.round((w.temperature_2m - results[i-24].temperature_2m) * 100) / 100
       : null
     w.is_frontal_passage = (w.pressure_delta_3h || 0) < -3
+    w.is_post_frontal = isPostFrontal(results, i)
   })
 
   return results

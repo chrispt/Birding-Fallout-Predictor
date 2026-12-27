@@ -3,6 +3,7 @@ import TripCalendarGrid from '../components/planner/TripCalendarGrid'
 import CellDetailPopup from '../components/planner/CellDetailPopup'
 import { useTripPlannerData } from '../hooks/useTripPlanner'
 import { scoreColors } from '../utils/colors'
+import { parseLocalDate } from '../utils/formatting'
 
 function TripPlannerPage() {
   const { data, loading, error } = useTripPlannerData()
@@ -104,7 +105,7 @@ function TripPlannerPage() {
           <h2 className="text-sm font-semibold text-yellow-800 mb-1">Best Opportunity</h2>
           <p className="text-lg font-bold text-gray-900">
             {data.bestOverall.hotspot} on{' '}
-            {new Date(data.bestOverall.date).toLocaleDateString('en-US', {
+            {parseLocalDate(data.bestOverall.date).toLocaleDateString('en-US', {
               weekday: 'long',
               month: 'long',
               day: 'numeric'

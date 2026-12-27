@@ -1,5 +1,5 @@
 import { getScoreColor } from '../../utils/colors'
-import { formatDate } from '../../utils/formatting'
+import { parseLocalDate } from '../../utils/formatting'
 
 function TripCalendarGrid({ data, onCellClick, selectedCell }) {
   if (!data) return null
@@ -40,10 +40,10 @@ function TripCalendarGrid({ data, onCellClick, selectedCell }) {
                 className="px-2 py-3 text-center text-sm font-semibold text-gray-900 border-b border-gray-300 min-w-[80px]"
               >
                 <div className="text-xs text-gray-500">
-                  {new Date(date).toLocaleDateString('en-US', { weekday: 'short' })}
+                  {parseLocalDate(date).toLocaleDateString('en-US', { weekday: 'short' })}
                 </div>
                 <div>
-                  {new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                  {parseLocalDate(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                 </div>
               </th>
             ))}
@@ -60,11 +60,19 @@ function TripCalendarGrid({ data, onCellClick, selectedCell }) {
               </td>
               {dates.map(date => {
                 const pred = getPrediction(hotspot, date)
-                const score = pred?.score ?? 0
+                const score = pred?.score
                 const bestInRow = isBestInRow(hotspot.name, date)
                 const bestInCol = isBestInColumn(hotspot.name, date)
                 const bestAll = isBestOverall(hotspot.name, date)
                 const selected = isSelected(hotspot.name, date)
+
+                if (!pred) {
+                  return (
+                    <td key={date} className="p-1 border-b border-gray-200 text-center text-sm text-gray-400" title="No forecast for this date">
+                      --
+                    </td>
+                  )
+                }
 
                 return (
                   <td

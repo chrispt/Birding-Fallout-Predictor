@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { fetchWeatherForecast } from '../services/weatherApi'
 import { generatePredictions } from '../services/predictionEngine'
 import { FALLOUT_HOTSPOTS } from '../services/hotspots'
+import { fetchInBatches } from '../utils/fetchInBatches'
 
 export function useTripPlannerData() {
   const [data, setData] = useState(null)
@@ -14,17 +15,9 @@ export function useTripPlannerData() {
       setError(null)
 
       try {
-        // Generate dates for next 7 days
-        const dates = []
-        for (let i = 0; i < 7; i++) {
-          const date = new Date()
-          date.setDate(date.getDate() + i)
-          dates.push(date.toISOString().split('T')[0])
-        }
-
-        // Fetch predictions for all hotspots in parallel
-        const hotspotsData = await Promise.all(
-          FALLOUT_HOTSPOTS.map(async (hotspot) => {
+        // Fetch predictions for all hotspots in batches, keeping those that succeed
+        const settled = await fetchInBatches(
+          FALLOUT_HOTSPOTS.map((hotspot) => async () => {
             const forecasts = await fetchWeatherForecast(hotspot.lat, hotspot.lon, 7)
             const predictions = generatePredictions(forecasts, hotspot.lat, hotspot.lon)
 
@@ -46,6 +39,17 @@ export function useTripPlannerData() {
             }
           })
         )
+
+        const hotspotsData = settled
+          .filter(r => r.status === 'fulfilled')
+          .map(r => r.value)
+
+        if (hotspotsData.length === 0) {
+          throw new Error('All weather requests failed')
+        }
+
+        // Columns are the site-local dates the forecasts actually cover
+        const dates = [...new Set(hotspotsData.flatMap(h => h.predictions.map(p => p.date)))].sort()
 
         // Find best overall score
         let bestOverall = { hotspot: '', date: '', score: 0 }

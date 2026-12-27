@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { useLocation, Link } from 'react-router-dom'
+import { useLocation, useNavigate, Link } from 'react-router-dom'
 import FalloutMap from '../components/map/FalloutMap'
 import PredictionCard from '../components/predictions/PredictionCard'
 import WeatherPanel from '../components/weather/WeatherPanel'
@@ -15,6 +15,7 @@ const LOCATION_STORAGE_KEY = 'bfp_selected_location'
 
 function HomePage() {
   const location = useLocation()
+  const navigate = useNavigate()
   const [selectedLocation, setSelectedLocation] = useState(() => {
     // Initialize from localStorage on first render
     try {
@@ -64,12 +65,14 @@ function HomePage() {
     )
   }
 
-  // Handle navigation from Trip Planner with location state
+  // Location handed over by the Hotspots or Trip Planner page. The router state
+  // is cleared once used, so a refresh keeps any later choice.
   useEffect(() => {
-    if (location.state?.lat && location.state?.lon) {
-      setSelectedLocation({ lat: location.state.lat, lon: location.state.lon })
-    }
-  }, [location.state])
+    const { lat, lon, name } = location.state ?? {}
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return
+    setSelectedLocation(name ? { lat, lon, name } : { lat, lon })
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.state, location.pathname, navigate])
 
   // Persist selected location to localStorage
   useEffect(() => {
@@ -87,7 +90,7 @@ function HomePage() {
   const { predictions, loading: predictionsLoading, loadingSlow, error: predictionsError, refetch: refetchPredictions } =
     usePredictions(selectedLocation?.lat, selectedLocation?.lon)
 
-  const { weather, loading: weatherLoading } =
+  const { weather, loading: weatherLoading, error: weatherError, refetch: refetchWeather } =
     useCurrentWeather(selectedLocation?.lat, selectedLocation?.lon)
 
   const handleLocationSelect = (lat, lon, name = null) => {
@@ -276,7 +279,12 @@ function HomePage() {
           )}
 
           {/* Weather panel */}
-          <WeatherPanel weather={weather} loading={weatherLoading} />
+          <WeatherPanel
+            weather={weather}
+            loading={weatherLoading}
+            error={weatherError}
+            onRetry={refetchWeather}
+          />
         </div>
       </div>
 

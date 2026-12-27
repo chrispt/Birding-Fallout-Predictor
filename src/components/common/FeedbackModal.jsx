@@ -12,7 +12,6 @@ function FeedbackModal({ isOpen, onClose }) {
   const [feedbackType, setFeedbackType] = useState('bug')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [email, setEmail] = useState('')
 
   // Reset form when modal opens
   useEffect(() => {
@@ -20,7 +19,6 @@ function FeedbackModal({ isOpen, onClose }) {
       setFeedbackType('bug')
       setTitle('')
       setDescription('')
-      setEmail('')
     }
   }, [isOpen])
 
@@ -47,12 +45,6 @@ function FeedbackModal({ isOpen, onClose }) {
     bodyParts.push(`## ${selectedType.label}`)
     bodyParts.push('')
     bodyParts.push(description || '_No description provided_')
-
-    if (email) {
-      bodyParts.push('')
-      bodyParts.push(`---`)
-      bodyParts.push(`**Contact email:** ${email}`)
-    }
 
     bodyParts.push('')
     bodyParts.push(`---`)
@@ -98,7 +90,7 @@ function FeedbackModal({ isOpen, onClose }) {
         </div>
 
         <p className="text-sm text-gray-600 mb-4">
-          Your feedback will be submitted as a GitHub issue. You'll be redirected to GitHub to complete the submission.
+          Your feedback will be submitted as a GitHub issue. You&apos;ll be redirected to GitHub to complete the submission.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -145,20 +137,6 @@ function FeedbackModal({ isOpen, onClose }) {
               placeholder="Please provide details..."
               rows={4}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-            />
-          </div>
-
-          {/* Email (optional) */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Email <span className="text-gray-400 font-normal">(optional)</span>
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="For follow-up questions"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 

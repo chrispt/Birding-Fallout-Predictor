@@ -20,6 +20,7 @@ function saveCustomLocations(locations) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(locations))
   } catch (err) {
     console.error('Failed to save custom locations:', err)
+    throw new Error('Could not save your locations. Browser storage may be full or blocked.')
   }
 }
 

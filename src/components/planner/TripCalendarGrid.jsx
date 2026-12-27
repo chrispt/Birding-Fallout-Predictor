@@ -7,7 +7,7 @@ function TripCalendarGrid({ data, onCellClick, selectedCell }) {
   const { dates, hotspots, bestOverall, bestByDate, bestByHotspot } = data
 
   const isBestOverall = (hotspotName, date) => {
-    return bestOverall.hotspot === hotspotName && bestOverall.date === date
+    return bestOverall?.hotspot === hotspotName && bestOverall?.date === date
   }
 
   const isBestInRow = (hotspotName, date) => {

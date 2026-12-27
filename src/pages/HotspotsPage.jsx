@@ -2,8 +2,9 @@ import { useState, useEffect, useMemo, memo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useHotspots } from '../hooks/useHotspots'
 import { getRegions, getStates } from '../services/hotspots'
-import { isEbirdConfigured, hasUserApiKey, isUsingDefaultApiKey } from '../services/ebirdApi'
+import { isEbirdConfigured } from '../services/ebirdApi'
 import { getEbirdApiKey, setEbirdApiKey, validateEbirdApiKey, clearEbirdApiKey } from '../services/apiKeyStorage'
+import { validateLocation } from '../utils/locationValidation'
 
 function HotspotsPage() {
   const navigate = useNavigate()
@@ -13,6 +14,9 @@ function HotspotsPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [lastEbirdSearch, setLastEbirdSearch] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  // Held here so saving or removing a key updates the search area right away
+  const [hasKey, setHasKey] = useState(isEbirdConfigured)
 
   const {
     hotspots,
@@ -43,7 +47,16 @@ function HotspotsPage() {
   }, [hotspots, searchQuery])
 
   const handleSelectLocation = (hotspot) => {
-    navigate('/', { state: { lat: hotspot.lat, lon: hotspot.lon } })
+    navigate('/', { state: { lat: hotspot.lat, lon: hotspot.lon, name: hotspot.name } })
+  }
+
+  const handleDeleteLocation = (id) => {
+    setDeleteError('')
+    try {
+      removeLocation(id)
+    } catch (err) {
+      setDeleteError(err.message)
+    }
   }
 
   const handleEbirdSearch = async (regionCode) => {
@@ -201,6 +214,12 @@ function HotspotsPage() {
             </button>
           </div>
 
+          {deleteError && (
+            <div className="bg-red-50 text-red-700 rounded-lg p-4 mb-4 text-sm" role="alert">
+              {deleteError}
+            </div>
+          )}
+
           {customLocations.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {customLocations.map((location) => (
@@ -208,7 +227,7 @@ function HotspotsPage() {
                   key={location.id}
                   hotspot={location}
                   onSelect={() => handleSelectLocation(location)}
-                  onDelete={() => removeLocation(location.id)}
+                  onDelete={() => handleDeleteLocation(location.id)}
                   showDelete
                 />
               ))}
@@ -228,9 +247,9 @@ function HotspotsPage() {
       {activeTab === 'ebird' && (
         <div>
           {/* API Key Settings Section */}
-          <ApiKeySettings />
+          <ApiKeySettings hasKey={hasKey} onKeyChange={setHasKey} />
 
-          {!isEbirdConfigured() ? (
+          {!hasKey ? (
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 text-center mt-6">
               <h3 className="text-lg font-medium text-yellow-800 mb-2">eBird API Key Required</h3>
               <p className="text-yellow-700 mb-4">
@@ -397,131 +416,44 @@ function AddLocationModal({ onClose, onAdd }) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
 
-  // Coordinate regex: optional negative, digits, optional decimal with up to 6 places
-  const coordRegex = /^-?\d+(\.\d{1,6})?$/
+  const values = { name, lat, lon, state, description }
 
-  // Real-time validation for individual fields
+  // Show or clear the error for the field being edited
   const validateField = (field, value) => {
-    const errors = { ...fieldErrors }
-
-    switch (field) {
-      case 'name':
-        if (value.length > 100) {
-          errors.name = 'Name must be 100 characters or less'
-        } else if (value.trim() === '') {
-          errors.name = 'Name is required'
-        } else {
-          delete errors.name
-        }
-        break
-      case 'lat':
-        if (value && !coordRegex.test(value)) {
-          errors.lat = 'Invalid format (e.g., 29.5647)'
-        } else {
-          const num = parseFloat(value)
-          if (value && (isNaN(num) || num < -90 || num > 90)) {
-            errors.lat = 'Must be between -90 and 90'
-          } else {
-            delete errors.lat
-          }
-        }
-        break
-      case 'lon':
-        if (value && !coordRegex.test(value)) {
-          errors.lon = 'Invalid format (e.g., -94.3912)'
-        } else {
-          const num = parseFloat(value)
-          if (value && (isNaN(num) || num < -180 || num > 180)) {
-            errors.lon = 'Must be between -180 and 180'
-          } else {
-            delete errors.lon
-          }
-        }
-        break
-      case 'state':
-        if (value.length > 50) {
-          errors.state = 'State must be 50 characters or less'
-        } else {
-          delete errors.state
-        }
-        break
-      case 'description':
-        if (value.length > 200) {
-          errors.description = 'Description must be 200 characters or less'
-        } else {
-          delete errors.description
-        }
-        break
-    }
-
-    setFieldErrors(errors)
-    return Object.keys(errors).length === 0
+    const message = validateLocation({ ...values, [field]: value })[field]
+    setFieldErrors(({ [field]: _previous, ...rest }) => (message ? { ...rest, [field]: message } : rest))
+    setError('')
   }
 
-  // Handle input changes with validation
-  const handleNameChange = (e) => {
-    const value = e.target.value.slice(0, 100) // Enforce max length
-    setName(value)
-    validateField('name', value)
+  const fieldChange = (field, setValue, maxLength) => (e) => {
+    const value = maxLength ? e.target.value.slice(0, maxLength) : e.target.value
+    setValue(value)
+    validateField(field, value)
   }
 
-  const handleLatChange = (e) => {
-    setLat(e.target.value)
-    validateField('lat', e.target.value)
-  }
-
-  const handleLonChange = (e) => {
-    setLon(e.target.value)
-    validateField('lon', e.target.value)
-  }
-
-  const handleStateChange = (e) => {
-    const value = e.target.value.slice(0, 50)
-    setState(value)
-    validateField('state', value)
-  }
-
-  const handleDescriptionChange = (e) => {
-    const value = e.target.value.slice(0, 200)
-    setDescription(value)
-    validateField('description', value)
-  }
+  const handleNameChange = fieldChange('name', setName, 100)
+  const handleLatChange = fieldChange('lat', setLat)
+  const handleLonChange = fieldChange('lon', setLon)
+  const handleStateChange = fieldChange('state', setState, 50)
+  const handleDescriptionChange = fieldChange('description', setDescription, 200)
 
   const handleSubmit = (e) => {
     e.preventDefault()
     setError('')
 
-    // Validate all fields on submit
-    const nameValid = validateField('name', name)
-    const latValid = validateField('lat', lat)
-    const lonValid = validateField('lon', lon)
-
-    if (!nameValid || !latValid || !lonValid || Object.keys(fieldErrors).length > 0) {
+    // Every field is checked in one pass, so each problem is shown under its field
+    const errors = validateLocation(values)
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) {
       setError('Please fix the errors above')
-      return
-    }
-
-    const latNum = parseFloat(lat)
-    const lonNum = parseFloat(lon)
-
-    if (!name.trim()) {
-      setError('Name is required')
-      return
-    }
-    if (!lat || isNaN(latNum) || latNum < -90 || latNum > 90) {
-      setError('Invalid latitude (must be -90 to 90)')
-      return
-    }
-    if (!lon || isNaN(lonNum) || lonNum < -180 || lonNum > 180) {
-      setError('Invalid longitude (must be -180 to 180)')
       return
     }
 
     try {
       onAdd({
         name: name.trim(),
-        lat: parseFloat(latNum.toFixed(6)), // Limit to 6 decimal places
-        lon: parseFloat(lonNum.toFixed(6)),
+        lat: Number(lat.trim()),
+        lon: Number(lon.trim()),
         state: state.trim(),
         description: description.trim()
       })
@@ -669,13 +601,11 @@ function AddLocationModal({ onClose, onAdd }) {
 }
 
 // API Key Settings Component
-function ApiKeySettings() {
+function ApiKeySettings({ hasKey, onKeyChange }) {
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [validating, setValidating] = useState(false)
   const [message, setMessage] = useState({ type: '', text: '' })
-  const [hasKey, setHasKey] = useState(hasUserApiKey())
-  const [isUsingDefault, setIsUsingDefault] = useState(isUsingDefaultApiKey())
 
   // Load existing key on mount
   useEffect(() => {
@@ -707,10 +637,13 @@ function ApiKeySettings() {
     const result = await validateEbirdApiKey(apiKey.trim())
 
     if (result.valid) {
-      setEbirdApiKey(apiKey.trim())
-      setHasKey(true)
-      setIsUsingDefault(false)
-      setMessage({ type: 'success', text: 'API key saved and validated successfully!' })
+      try {
+        setEbirdApiKey(apiKey.trim())
+        onKeyChange(true)
+        setMessage({ type: 'success', text: 'API key saved and validated successfully!' })
+      } catch (err) {
+        setMessage({ type: 'error', text: err.message })
+      }
     } else {
       setMessage({ type: 'error', text: result.error })
     }
@@ -719,10 +652,14 @@ function ApiKeySettings() {
   }
 
   const handleRemoveKey = () => {
-    clearEbirdApiKey()
+    try {
+      clearEbirdApiKey()
+    } catch (err) {
+      setMessage({ type: 'error', text: err.message })
+      return
+    }
     setApiKey('')
-    setHasKey(false)
-    setIsUsingDefault(isUsingDefaultApiKey())
+    onKeyChange(false)
     setMessage({ type: 'info', text: 'API key removed' })
   }
 
@@ -735,19 +672,12 @@ function ApiKeySettings() {
             Your key active
           </span>
         )}
-        {!hasKey && isUsingDefault && (
-          <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full">
-            Using default key
-          </span>
-        )}
       </div>
 
       <p className="text-sm text-gray-600 mb-3">
         {hasKey
           ? 'Your personal eBird API key is being used.'
-          : isUsingDefault
-            ? 'A default API key is configured. Add your own key for dedicated access.'
-            : 'Add your eBird API key to enable hotspot searching.'}
+          : 'Add your eBird API key to enable hotspot searching.'}
       </p>
 
       <div className="flex gap-2">

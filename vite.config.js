@@ -8,5 +8,10 @@ export default defineConfig({
   },
   server: {
     port: 5173
+  },
+  test: {
+    // The app targets US users; date bugs only show west of UTC
+    env: { TZ: 'America/New_York' },
+    setupFiles: ['./tests/setup.js']
   }
 })

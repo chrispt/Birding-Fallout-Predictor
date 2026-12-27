@@ -6,16 +6,6 @@ import { getEbirdApiKey } from './apiKeyStorage'
 const EBIRD_API_URL = 'https://api.ebird.org/v2'
 const REQUEST_TIMEOUT_MS = 10000
 
-// Get API key - user's key takes priority, then falls back to environment variable
-function getApiKey() {
-  // First check for user-provided key
-  const userKey = getEbirdApiKey()
-  if (userKey) return userKey
-
-  // Fall back to environment variable
-  return import.meta.env.VITE_EBIRD_API_KEY || ''
-}
-
 // Helper to make fetch requests with timeout
 async function fetchWithTimeout(url, options = {}) {
   const controller = new AbortController()
@@ -37,26 +27,17 @@ async function fetchWithTimeout(url, options = {}) {
   }
 }
 
-// Check if eBird API is configured (either user key or env key)
+// The only key used is the one the user saved in this browser. Nothing is read
+// from build-time variables, which would ship in the public bundle.
 export function isEbirdConfigured() {
-  return !!getApiKey()
-}
-
-// Check if user has provided their own API key
-export function hasUserApiKey() {
   return !!getEbirdApiKey()
-}
-
-// Check if only using the default/environment API key
-export function isUsingDefaultApiKey() {
-  return !getEbirdApiKey() && !!import.meta.env.VITE_EBIRD_API_KEY
 }
 
 // Fetch hotspots near a location
 export async function fetchNearbyHotspots(lat, lon, distKm = 50, maxResults = 50) {
-  const apiKey = getApiKey()
+  const apiKey = getEbirdApiKey()
   if (!apiKey) {
-    throw new Error('eBird API key not configured. Set VITE_EBIRD_API_KEY in your environment.')
+    throw new Error('eBird API key not configured. Add your key on the eBird Search tab.')
   }
 
   const params = new URLSearchParams({
@@ -103,9 +84,9 @@ export async function fetchNearbyHotspots(lat, lon, distKm = 50, maxResults = 50
 
 // Fetch hotspots in a region (state/province)
 export async function fetchRegionHotspots(regionCode, maxResults = 100) {
-  const apiKey = getApiKey()
+  const apiKey = getEbirdApiKey()
   if (!apiKey) {
-    throw new Error('eBird API key not configured. Set VITE_EBIRD_API_KEY in your environment.')
+    throw new Error('eBird API key not configured. Add your key on the eBird Search tab.')
   }
 
   const params = new URLSearchParams({

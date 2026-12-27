@@ -117,6 +117,13 @@ function TripPlannerPage() {
         </div>
       )}
 
+      {!loading && !error && data && !data.bestOverall && (
+        <div className="mt-6 bg-gray-50 rounded-lg shadow p-4 border border-gray-200">
+          <h2 className="text-sm font-semibold text-gray-700 mb-1">Best Opportunity</h2>
+          <p className="text-sm text-gray-600">No standout day: every forecast scores 0.</p>
+        </div>
+      )}
+
       {/* Detail Popup */}
       {selectedCell && (
         <CellDetailPopup cell={selectedCell} onClose={handleClosePopup} />

@@ -12,7 +12,7 @@ function CellDetailPopup({ cell, onClose }) {
 
   const handleViewOnMap = () => {
     // Navigate to home page with location in state
-    navigate('/', { state: { lat: location.lat, lon: location.lon } })
+    navigate('/', { state: { lat: location.lat, lon: location.lon, name: hotspot } })
   }
 
   const factors = prediction?.factors || {}

@@ -50,6 +50,7 @@ function saveKeys(keys) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(keys))
   } catch (err) {
     console.error('Failed to save API keys:', err)
+    throw new Error('Could not save the API key. Browser storage may be full or blocked.')
   }
 }
 

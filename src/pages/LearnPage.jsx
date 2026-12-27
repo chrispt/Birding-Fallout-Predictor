@@ -1,3 +1,4 @@
+import { FALLOUT_FACTORS, MAX_BASE_SCORE, getFactorMaxScore } from '../constants/falloutFactors'
 import { Link } from 'react-router-dom'
 
 function LearnPage() {
@@ -37,7 +38,7 @@ function LearnPage() {
       <section className="bg-white rounded-lg shadow p-6 mb-6">
         <h2 className="text-2xl font-bold text-gray-900 mb-4">The Science Behind Fallouts</h2>
         <p className="text-gray-700 mb-4">
-          Most songbirds migrate at night, using stars and Earth's magnetic field for navigation.
+          Most songbirds migrate at night, using stars and Earth&apos;s magnetic field for navigation.
           They typically fly at altitudes of 1,000-5,000 feet. Several weather factors can disrupt
           this journey:
         </p>
@@ -58,45 +59,39 @@ function LearnPage() {
       <section className="bg-white rounded-lg shadow p-6 mb-6">
         <h2 className="text-2xl font-bold text-gray-900 mb-4">Key Weather Factors</h2>
         <p className="text-gray-600 mb-4">
-          Our prediction algorithm weighs six weather factors. Here's what each one means:
+          Our prediction algorithm weighs five weather factors. Here&apos;s what each one means:
         </p>
 
         <div className="space-y-4">
           <WeatherFactor
             name="Front Passage"
-            points={30}
+            points={getFactorMaxScore('front')}
             color="red"
             description="Cold fronts are the #1 fallout trigger. We look for rapid pressure drops, temperature changes, and wind shifts that indicate a front moving through."
           />
           <WeatherFactor
             name="Wind"
-            points={25}
+            points={getFactorMaxScore('wind')}
             color="orange"
             description="Headwinds opposing migration direction are critical. In spring, north winds push against northbound birds. In fall, south winds slow southbound migrants."
           />
           <WeatherFactor
             name="Precipitation"
-            points={20}
+            points={getFactorMaxScore('precipitation')}
             color="yellow"
             description="Rain forces birds to land immediately. Even moderate rain probability at coastal locations significantly increases fallout chances."
           />
           <WeatherFactor
             name="Pressure"
-            points={10}
+            points={getFactorMaxScore('pressure')}
             color="blue"
             description="Low pressure systems and rapid pressure changes indicate unsettled weather. Pressure below 1005 hPa often accompanies storm systems."
           />
           <WeatherFactor
             name="Visibility"
-            points={10}
+            points={getFactorMaxScore('visibility')}
             color="purple"
             description="Fog, mist, and low clouds disorient nocturnal migrants. Birds can't navigate and must land until conditions improve."
-          />
-          <WeatherFactor
-            name="Temperature"
-            points={5}
-            color="gray"
-            description="Sharp temperature drops during frontal passages add stress. Combined with other factors, extreme temps contribute to fallout conditions."
           />
         </div>
       </section>
@@ -135,7 +130,7 @@ function LearnPage() {
           <h3 className="font-bold text-gray-700 mb-2">Off-Season (Winter & Summer)</h3>
           <p className="text-gray-600 text-sm">
             Fallouts are extremely rare outside migration periods. Weather conditions that
-            would cause fallouts in April have little effect in July when birds aren't
+            would cause fallouts in April have little effect in July when birds aren&apos;t
             migrating. Our predictions are heavily reduced during off-season months.
           </p>
         </div>
@@ -187,7 +182,7 @@ function LearnPage() {
         </p>
 
         <ol className="list-decimal list-inside text-gray-700 space-y-2 mb-4">
-          <li>Analyze 6 weather factors and assign points (0-100 base score)</li>
+          <li>Analyze {FALLOUT_FACTORS.length} weather factors and assign points (0-{MAX_BASE_SCORE} base score)</li>
           <li>Apply seasonal multiplier (full score during migration, reduced off-season)</li>
           <li>Add corridor bonus for known migration hotspots (+10-20%)</li>
           <li>Factor in peak migration timing for additional boost</li>

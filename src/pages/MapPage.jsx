@@ -10,10 +10,10 @@ function MapPage() {
   const [selectedLocation, setSelectedLocation] = useState(null)
   const [showSidebar, setShowSidebar] = useState(true)
 
-  const { predictions, loading: predictionsLoading } =
+  const { predictions, loading: predictionsLoading, error: predictionsError, refetch: refetchPredictions } =
     usePredictions(selectedLocation?.lat, selectedLocation?.lon)
 
-  const { weather, loading: weatherLoading } =
+  const { weather, loading: weatherLoading, error: weatherError, refetch: refetchWeather } =
     useCurrentWeather(selectedLocation?.lat, selectedLocation?.lon)
 
   const handleLocationSelect = (lat, lon) => {
@@ -73,7 +73,24 @@ function MapPage() {
 
             {/* Weather panel */}
             {selectedLocation && (
-              <WeatherPanel weather={weather} loading={weatherLoading} />
+              <WeatherPanel
+                weather={weather}
+                loading={weatherLoading}
+                error={weatherError}
+                onRetry={refetchWeather}
+              />
+            )}
+
+            {predictionsError && (
+              <div className="bg-red-50 text-red-700 rounded-lg p-4 text-sm" role="alert">
+                <p>Predictions unavailable: {predictionsError}</p>
+                <button
+                  onClick={refetchPredictions}
+                  className="mt-2 px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-800 rounded-lg transition-colors font-medium"
+                >
+                  Retry predictions
+                </button>
+              </div>
             )}
 
             {/* First day highlight */}

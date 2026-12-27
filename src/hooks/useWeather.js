@@ -41,8 +41,12 @@ export function useCurrentWeather(lat, lon) {
   const [weather, setWeather] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    // Never carry one location's weather or error over to another
+    setWeather(null)
+    setError(null)
     if (lat == null || lon == null) {
       setLoading(false)
       return
@@ -62,7 +66,9 @@ export function useCurrentWeather(lat, lon) {
     }
     fetch()
     return () => { ignore = true }
-  }, [lat, lon])
+  }, [lat, lon, attempt])
 
-  return { weather, loading, error }
+  const refetch = useCallback(() => setAttempt(n => n + 1), [])
+
+  return { weather, loading, error, refetch }
 }

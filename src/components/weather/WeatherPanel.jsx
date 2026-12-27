@@ -1,11 +1,25 @@
 import { formatTemp, formatWind, formatPressure, getPressureTrend, getWeatherDescription } from '../../utils/formatting'
 
-function WeatherPanel({ weather, loading }) {
+function WeatherPanel({ weather, loading, error, onRetry }) {
   if (loading) {
     return (
       <div className="bg-white rounded-lg shadow p-4 animate-pulse">
         <div className="h-4 bg-gray-200 rounded w-3/4 mb-2"></div>
         <div className="h-8 bg-gray-200 rounded w-1/2"></div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-50 text-red-700 rounded-lg shadow p-4 text-sm" role="alert">
+        <p>Weather unavailable: {error}</p>
+        <button
+          onClick={onRetry}
+          className="mt-2 px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-800 rounded-lg transition-colors font-medium"
+        >
+          Retry weather
+        </button>
       </div>
     )
   }
@@ -75,7 +89,7 @@ function WeatherPanel({ weather, loading }) {
         <div>
           <span className="text-sm text-gray-500">Visibility</span>
           <p className="text-lg font-semibold text-gray-800">
-            {weather.visibility_m ? `${(weather.visibility_m / 1609.34).toFixed(1)} mi` : '--'}
+            {weather.visibility_m != null ? `${(weather.visibility_m / 1609.34).toFixed(1)} mi` : '--'}
           </p>
         </div>
       </div>

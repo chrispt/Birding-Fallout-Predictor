@@ -20,7 +20,7 @@ function SuggestedSitesPanel({ onSiteSelect, limit = 5 }) {
   }, [])
 
   const [selectedDate, setSelectedDate] = useState(dateOptions[0])
-  const { predictions, loading, error } = useTopPredictions(selectedDate, limit)
+  const { predictions, loading, error, rankedCount, totalCount } = useTopPredictions(selectedDate, limit)
 
   const handleSiteClick = (site) => {
     if (onSiteSelect) {
@@ -47,6 +47,7 @@ function SuggestedSitesPanel({ onSiteSelect, limit = 5 }) {
 
       {loading && (
         <div className="space-y-3">
+          <p className="text-xs text-gray-500">Ranking all {totalCount} sites...</p>
           {[1, 2, 3].map((i) => (
             <div key={i} className="animate-pulse flex items-center gap-3 p-2">
               <div className="w-6 h-6 bg-gray-200 rounded-full"></div>
@@ -118,6 +119,14 @@ function SuggestedSitesPanel({ onSiteSelect, limit = 5 }) {
             </button>
           ))}
         </div>
+      )}
+
+      {!loading && !error && (
+        <p className="text-xs text-gray-400 mt-3">
+          {rankedCount === totalCount
+            ? `Ranked all ${totalCount} known sites.`
+            : `Ranked ${rankedCount} of ${totalCount} known sites. The rest have no forecast for this date.`}
+        </p>
       )}
 
       {!loading && !error && predictions.length === 0 && (

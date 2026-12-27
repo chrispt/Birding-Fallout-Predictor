@@ -11,7 +11,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png'
 })
 
-// Sanitize a value to be safe for HTML attribute/content
+// Escape values placed in divIcon HTML strings. JSX content is escaped by React.
 function sanitizeForHtml(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return ''
   return String(value).replace(/[<>"'&]/g, char => ({
@@ -166,10 +166,10 @@ function FalloutMap({
             >
               <Popup>
                 <div>
-                  <strong>{sanitizeForHtml(hotspot.name)}</strong>
+                  <strong>{hotspot.name}</strong>
                   <p style={{ fontSize: '12px', color: '#6b7280', margin: '4px 0 0 0' }}>
-                    {sanitizeForHtml(state)}
-                    {hotspot.description ? ` - ${sanitizeForHtml(hotspot.description)}` : ''}
+                    {state}
+                    {hotspot.description ? ` - ${hotspot.description}` : ''}
                   </p>
                 </div>
               </Popup>

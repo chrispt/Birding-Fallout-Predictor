@@ -73,33 +73,6 @@ export function isInPeakMigration(date = new Date()) {
   return monthDay >= season.peakWeeks.start && monthDay <= season.peakWeeks.end
 }
 
-// Season start dates (month-day format, 1-indexed months)
-const SEASON_DATES = {
-  spring: { start: { month: 3, day: 1 }, end: { month: 5, day: 31 } },
-  summer: { start: { month: 6, day: 1 }, end: { month: 7, day: 31 } },
-  fall: { start: { month: 8, day: 1 }, end: { month: 11, day: 30 } },
-  winter: { start: { month: 12, day: 1 }, end: { month: 2, day: 28 } }
-}
-
-// Get date for a season boundary in the appropriate year
-function getSeasonDate(seasonKey, boundary, referenceDate) {
-  const dates = SEASON_DATES[seasonKey]
-  if (!dates) return null
-
-  const { month, day } = dates[boundary]
-  const year = referenceDate.getFullYear()
-
-  // Handle winter which spans years
-  if (seasonKey === 'winter' && boundary === 'end') {
-    return new Date(year + 1, month - 1, day)
-  }
-  if (seasonKey === 'winter' && boundary === 'start' && referenceDate.getMonth() < 2) {
-    return new Date(year - 1, month - 1, day)
-  }
-
-  return new Date(year, month - 1, day)
-}
-
 // Calculate days between two dates (using calendar days, not hours)
 function daysBetween(date1, date2) {
   // Normalize both dates to midnight for consistent calendar day counting

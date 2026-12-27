@@ -51,11 +51,11 @@ export function useTripPlannerData() {
         // Columns are the site-local dates the forecasts actually cover
         const dates = [...new Set(hotspotsData.flatMap(h => h.predictions.map(p => p.date)))].sort()
 
-        // Find best overall score
-        let bestOverall = { hotspot: '', date: '', score: 0 }
+        // Find best overall score. Stays null when no site scores above 0.
+        let bestOverall = null
         hotspotsData.forEach(hotspot => {
           hotspot.predictions.forEach(pred => {
-            if (pred.score > bestOverall.score) {
+            if (pred.score > (bestOverall?.score ?? 0)) {
               bestOverall = {
                 hotspot: hotspot.name,
                 date: pred.date,

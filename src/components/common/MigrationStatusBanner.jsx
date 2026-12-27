@@ -97,7 +97,7 @@ function CountdownDisplay({ countdown }) {
 }
 
 function CountdownBadge({ countdown }) {
-  const { label, days, type, season } = countdown
+  const { label, days, type } = countdown
 
   const typeStyles = {
     upcoming: 'bg-green-200/50 text-green-800',

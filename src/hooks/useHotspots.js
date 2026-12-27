@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useMemo } from 'react'
 import { FALLOUT_HOTSPOTS, getHotspotsByRegion, getHotspotsByState, getRegions, getStates } from '../services/hotspots'
 import { fetchNearbyHotspots, fetchRegionHotspots, isEbirdConfigured, US_STATES } from '../services/ebirdApi'
 import { getCustomLocations, addCustomLocation, deleteCustomLocation } from '../services/customLocations'
@@ -6,64 +6,45 @@ import { getCustomLocations, addCustomLocation, deleteCustomLocation } from '../
 export function useHotspots(options = {}) {
   const { includeCustom = true, includeEbird = false, region = 'all', state = 'all' } = options
 
-  const [hotspots, setHotspots] = useState([])
-  const [customLocations, setCustomLocations] = useState([])
+  const [customLocations, setCustomLocations] = useState(() => (includeCustom ? getCustomLocations() : []))
   const [ebirdHotspots, setEbirdHotspots] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   // Identifies the latest eBird search so older responses are ignored
   const searchIdRef = useRef(0)
 
-  // Load static and custom hotspots
-  useEffect(() => {
+  // Combine all sources, always from the current custom locations
+  const hotspots = useMemo(() => {
     let filtered = FALLOUT_HOTSPOTS
-
     if (region !== 'all') {
       filtered = getHotspotsByRegion(region)
     } else if (state !== 'all') {
       filtered = getHotspotsByState(state)
     }
 
-    const custom = includeCustom ? getCustomLocations() : []
-    setCustomLocations(custom)
-
-    // Combine all sources
-    const combined = [
+    return [
       ...filtered.map(h => ({ ...h, source: 'static' })),
-      ...custom,
+      ...(includeCustom ? customLocations : []),
       ...(includeEbird ? ebirdHotspots : [])
     ]
-
-    setHotspots(combined)
-  }, [region, state, includeCustom, includeEbird, ebirdHotspots])
+  }, [region, state, includeCustom, includeEbird, customLocations, ebirdHotspots])
 
   // Refresh custom locations
   const refreshCustomLocations = useCallback(() => {
-    const custom = getCustomLocations()
-    setCustomLocations(custom)
+    setCustomLocations(getCustomLocations())
   }, [])
 
-  // Add a custom location
+  // Add a custom location. Throws if it cannot be saved.
   const addLocation = useCallback((location) => {
-    try {
-      const newLoc = addCustomLocation(location)
-      refreshCustomLocations()
-      return newLoc
-    } catch (err) {
-      setError(err.message)
-      throw err
-    }
+    const newLoc = addCustomLocation(location)
+    refreshCustomLocations()
+    return newLoc
   }, [refreshCustomLocations])
 
-  // Remove a custom location
+  // Remove a custom location. Throws if the change cannot be saved.
   const removeLocation = useCallback((id) => {
-    try {
-      deleteCustomLocation(id)
-      refreshCustomLocations()
-    } catch (err) {
-      setError(err.message)
-      throw err
-    }
+    deleteCustomLocation(id)
+    refreshCustomLocations()
   }, [refreshCustomLocations])
 
   // Search eBird hotspots near a location

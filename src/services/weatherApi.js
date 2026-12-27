@@ -3,7 +3,9 @@
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast'
 const REQUEST_TIMEOUT_MS = 10000
 const CACHE_TTL_MS = 15 * 60 * 1000 // 15 minutes
-const MAX_CACHE_ENTRIES = 100 // Limit cache size to prevent memory issues
+// Fetched so today's 24h changes and front detection have history, then dropped
+const PAST_DAYS = 1
+const MAX_CACHE_ENTRIES = 300 // Limit cache size to prevent memory issues
 
 const HOURLY_VARIABLES = [
   'temperature_2m',
@@ -62,6 +64,7 @@ export async function fetchWeatherForecast(lat, lon, days = 7) {
     longitude: lon,
     hourly: HOURLY_VARIABLES.join(','),
     forecast_days: Math.min(days, 16),
+    past_days: PAST_DAYS,
     timezone: 'auto' // hourly times are local to the site
   })
 
@@ -77,7 +80,7 @@ export async function fetchWeatherForecast(lat, lon, days = 7) {
     if (!response.ok) throw new Error('Failed to fetch weather data')
 
     const data = await response.json()
-    const result = parseWeatherResponse(data)
+    const result = dropPastDays(parseWeatherResponse(data), PAST_DAYS)
     setCachedData(cacheKey, result)
     return result
   } catch (error) {
@@ -103,12 +106,12 @@ function isNortherly(direction) {
 // yesterday), because hour-to-hour temperature mostly follows the time of day.
 function isPostFrontal(results, i) {
   const w = results[i]
-  if (!w.pressure_msl || w.wind_direction_10m === null || !isNortherly(w.wind_direction_10m)) return false
+  if (w.pressure_msl == null || w.wind_direction_10m === null || !isNortherly(w.wind_direction_10m)) return false
   if (w.temperature_delta_24h > 0) return false
 
   let low = i
   for (let j = Math.max(0, i - FRONT_WINDOW_HOURS); j < i; j++) {
-    if (results[j].pressure_msl && results[j].pressure_msl < results[low].pressure_msl) low = j
+    if (results[j].pressure_msl != null && results[j].pressure_msl < results[low].pressure_msl) low = j
   }
   const lowPressure = results[low].pressure_msl
   if (w.pressure_msl - lowPressure < FRONT_PRESSURE_CHANGE_HPA) return false
@@ -116,6 +119,14 @@ function isPostFrontal(results, i) {
   const before = results.slice(Math.max(0, low - FRONT_WINDOW_HOURS), low + 1)
   return before.some(b => b.pressure_msl - lowPressure >= FRONT_PRESSURE_CHANGE_HPA) &&
     before.some(b => b.wind_direction_10m !== null && !isNortherly(b.wind_direction_10m))
+}
+
+// Remove the leading history days. Sliced by local date, not by hour count, so
+// daylight saving changes cannot shift the boundary.
+export function dropPastDays(results, pastDays) {
+  const dates = [...new Set(results.map(w => w.forecast_time.substring(0, 10)))]
+  const firstDate = dates[pastDays]
+  return results.filter(w => w.forecast_time.substring(0, 10) >= firstDate)
 }
 
 // The hourly entry closest to the given instant
@@ -151,13 +162,13 @@ export function parseWeatherResponse(data) {
 
   // Add deltas
   results.forEach((w, i) => {
-    w.pressure_delta_3h = (i >= 3 && w.pressure_msl && results[i-3].pressure_msl)
+    w.pressure_delta_3h = (i >= 3 && w.pressure_msl != null && results[i-3].pressure_msl != null)
       ? Math.round((w.pressure_msl - results[i-3].pressure_msl) * 100) / 100
       : null
-    w.pressure_delta_24h = (i >= 24 && w.pressure_msl && results[i-24].pressure_msl)
+    w.pressure_delta_24h = (i >= 24 && w.pressure_msl != null && results[i-24].pressure_msl != null)
       ? Math.round((w.pressure_msl - results[i-24].pressure_msl) * 100) / 100
       : null
-    w.temperature_delta_24h = (i >= 24 && w.temperature_2m && results[i-24].temperature_2m)
+    w.temperature_delta_24h = (i >= 24 && w.temperature_2m != null && results[i-24].temperature_2m != null)
       ? Math.round((w.temperature_2m - results[i-24].temperature_2m) * 100) / 100
       : null
     w.is_frontal_passage = (w.pressure_delta_3h || 0) < -3

@@ -39,8 +39,8 @@ export function formatTemp(celsius, unit = 'F') {
 export function formatWind(speedKmh, direction) {
   if (speedKmh === null || speedKmh === undefined) return '--'
   const speedMph = Math.round(speedKmh * 0.621371)
-  const dirLabel = direction ? getWindDirectionLabel(direction) : ''
-  return `${dirLabel} ${speedMph} mph`
+  const dirLabel = direction != null ? getWindDirectionLabel(direction) : ''
+  return `${dirLabel} ${speedMph} mph`.trim()
 }
 
 export function getWindDirectionLabel(degrees) {

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { fetchWeatherForecast } from '../services/weatherApi'
 import { generatePredictions } from '../services/predictionEngine'
 import { FALLOUT_HOTSPOTS } from '../services/hotspots'
@@ -64,13 +64,15 @@ export function usePredictions(lat, lon, days = 7) {
   return { predictions, loading, loadingSlow, error, refetch: fetchPredictions }
 }
 
-// Maximum number of hotspots to fetch to reduce API calls
-// Prioritizes Gulf Coast locations during migration season
-const MAX_HOTSPOTS_TO_FETCH = 15
+// Larger than the default batch so ranking every site stays quick. The whole
+// list is still well inside Open-Meteo's free per-minute limit.
+const RANKING_BATCH_SIZE = 10
 
+// Ranks every known site for one date. Each site is fetched once and all of its
+// forecast days are kept, so changing the date makes no new requests.
 export function useTopPredictions(date, limit = 10) {
-  const [predictions, setPredictions] = useState([])
-  const [loading, setLoading] = useState(false)
+  const [sites, setSites] = useState([])
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -81,57 +83,30 @@ export function useTopPredictions(date, limit = 10) {
       setError(null)
 
       try {
-        const hotspotsToFetch = FALLOUT_HOTSPOTS.slice(0, MAX_HOTSPOTS_TO_FETCH)
-
-        const tasks = hotspotsToFetch.map((hotspot) => async () => {
+        const tasks = FALLOUT_HOTSPOTS.map((hotspot) => async () => {
           const forecasts = await fetchWeatherForecast(hotspot.lat, hotspot.lon, 7)
-          const preds = generatePredictions(forecasts, hotspot.lat, hotspot.lon)
-          const pred = preds.find(p => p.prediction_date === date)
-          if (!pred) return null // no forecast for that date at this site
-          return {
-            ...pred,
-            hotspot_name: hotspot.name,
-            lat: hotspot.lat,
-            lon: hotspot.lon,
-            state: hotspot.state,
-            description: hotspot.description
-          }
+          return { hotspot, predictions: generatePredictions(forecasts, hotspot.lat, hotspot.lon) }
         })
 
-        const settled = await fetchInBatches(tasks)
+        const settled = await fetchInBatches(tasks, RANKING_BATCH_SIZE)
+        const fulfilled = settled.filter(r => r.status === 'fulfilled').map(r => r.value)
 
-        let fulfilled = settled
-          .filter(r => r.status === 'fulfilled')
-          .map(r => r.value)
-
-        // Retry failed requests once
-        const failedIndices = settled
-          .map((r, i) => r.status === 'rejected' ? i : null)
-          .filter(i => i !== null)
-
-        if (failedIndices.length > 0 && fulfilled.length > 0) {
-          const retrySettled = await Promise.allSettled(
-            failedIndices.map(i => tasks[i]())
-          )
-          fulfilled.push(
-            ...retrySettled.filter(r => r.status === 'fulfilled').map(r => r.value)
-          )
+        // Retry failed requests once, unless everything failed
+        const failed = tasks.filter((_, i) => settled[i].status === 'rejected')
+        if (failed.length > 0 && fulfilled.length > 0) {
+          const retried = await fetchInBatches(failed, RANKING_BATCH_SIZE)
+          fulfilled.push(...retried.filter(r => r.status === 'fulfilled').map(r => r.value))
         }
 
         if (fulfilled.length === 0) {
           throw new Error('All weather requests failed')
         }
 
-        const sorted = fulfilled
-          .filter(Boolean)
-          .sort((a, b) => b.overall_score - a.overall_score)
-          .slice(0, limit)
-
-        if (!ignore) setPredictions(sorted)
+        if (!ignore) setSites(fulfilled)
       } catch (err) {
         if (ignore) return
         setError(err.message || 'Failed to fetch top predictions')
-        setPredictions([])
+        setSites([])
       } finally {
         if (!ignore) setLoading(false)
       }
@@ -139,7 +114,24 @@ export function useTopPredictions(date, limit = 10) {
 
     fetchAll()
     return () => { ignore = true }
-  }, [date, limit])
+  }, [])
 
-  return { predictions, loading, error }
+  const { predictions, rankedCount } = useMemo(() => {
+    const forDate = sites.flatMap(({ hotspot, predictions }) => {
+      const pred = predictions.find(p => p.prediction_date === date)
+      if (!pred) return [] // no forecast for that date at this site
+      return [{
+        ...pred,
+        hotspot_name: hotspot.name,
+        lat: hotspot.lat,
+        lon: hotspot.lon,
+        state: hotspot.state,
+        description: hotspot.description
+      }]
+    })
+    forDate.sort((a, b) => b.overall_score - a.overall_score)
+    return { predictions: forDate.slice(0, limit), rankedCount: forDate.length }
+  }, [sites, date, limit])
+
+  return { predictions, loading, error, rankedCount, totalCount: FALLOUT_HOTSPOTS.length }
 }
